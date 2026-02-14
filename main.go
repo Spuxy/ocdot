@@ -10,6 +10,8 @@ import (
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"gopkg.in/yaml.v2"
 )
 
 const (
@@ -26,6 +28,10 @@ const (
 )
 
 var IgnoredDirs []string = []string{".git"}
+
+type ConfigFile struct {
+	Path string `yaml:"path"`
+}
 
 // Find all dotfile entries
 type File struct {
@@ -46,13 +52,25 @@ func GetDotfilesPath() string {
 		os.Exit(ErrMissingHome)
 	}
 
-	data, err := os.ReadFile(fmt.Sprintf("%s/ocdot/%s", configHome, "config.yaml"))
+	f, err := os.OpenFile(fmt.Sprintf("%s/ocdot/%s", configHome, "config.yaml"), os.O_RDONLY, 0o644)
 	if err != nil {
 		// TODO: better then ErrMissingHome
 		os.Exit(ErrMissingHome)
 	}
 
-	return fmt.Sprintf("%v/%v", configHome, DotfilesDir) // /home/filip.boye-kofi/dot.files.bak
+	config := ConfigFile{}
+	encoderYaml := yaml.NewDecoder(f)
+	err = encoderYaml.Decode(&config)
+	if err != nil {
+		fmt.Println("Error encoding YAML:", err)
+		os.Exit(1)
+	}
+
+	if config.Path == "" {
+		os.Exit(ErrMissingHome)
+	}
+
+	return config.Path
 }
 
 func GetRealDotfileByFile(file string) string {
