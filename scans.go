@@ -63,14 +63,9 @@ func ScanDotfiles() ([]Program, error) {
 				return nil
 			}
 
-			// init empty struct
-			dotfileEntry := struct {
-				Program  string
-				Filename string
-				Sync     string
-			}{
-				Program: programName,
-			}
+			dotfileEntry := new(File)
+			dotfileEntry.Program = programName
+			dotfileEntry.Path = path
 
 			realFile, err := os.Stat(GetRealDotfileByFile(trimedShit))
 			if err != nil {
@@ -105,7 +100,7 @@ func ScanDotfiles() ([]Program, error) {
 			dotfileEntry.Filename = realFile.Name()
 			dotfileEntry.Sync = "🟩"
 			// files = append(files, dotfileEntry)
-			grouped[programName] = append(grouped[programName], dotfileEntry)
+			grouped[programName] = append(grouped[programName], *dotfileEntry)
 
 			return nil
 		})

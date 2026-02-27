@@ -9,6 +9,7 @@ type File struct {
 	Program  string
 	Filename string
 	Sync     string
+	Path     string
 }
 
 type Program struct {
