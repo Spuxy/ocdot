@@ -18,16 +18,21 @@ const (
 	previewView
 )
 
+const (
+	initialPreviewBuffer int = 30
+)
+
 type model struct {
-	programs    []Program
-	selectedRow int // legacy, not needed, cursor used
-	state       int
+	programs        []Program
+	SelectedProgram Program
+	selectedRow     int // legacy, not needed, cursor used
+	state           int
 
 	listIndex         int
 	listExpandedIndex int
 
-	termWidth  int
-	termHeight int
+	TermWidth  int
+	TermHeight int
 
 	PreviewModel preview.Model
 
@@ -62,103 +67,29 @@ func NewModel(programs []Program) model {
 func (m model) Init() tea.Cmd { return nil }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		switch m.state {
-		case previewView:
-			m.PreviewModel.Height = msg.Height
-			m.PreviewModel.Width = msg.Width
-		case listView:
-			m.termWidth = msg.Width
-			m.termHeight = msg.Height
-		}
+	// Getting actual size
+	if v, ok := msg.(tea.WindowSizeMsg); ok {
+		m.TermHeight = v.Height
+		m.TermWidth = v.Width
+	}
 
-	case tea.KeyMsg:
-		switch m.state {
-		case listView:
-			switch msg.String() {
-			case "q", "ctrl+c":
-				return m, tea.Quit
-			case "k", "up":
-				if m.listIndex > 0 {
-					m.listIndex--
-				}
-			case "j", "down":
-				if m.listIndex < len(m.programs)-1 {
-					m.listIndex++
-				}
-			case "enter", " ":
-				if m.programs[m.listIndex].Expanded {
-					m.programs[m.listIndex].Expanded = false
-				} else {
-					m.programs[m.listIndex].Expanded = true
-					m.state = expandedView
-				}
-			}
-		case expandedView:
-			switch m.PreviewModel.IsEnabled {
-			case true:
-				switch msg.String() {
-				case "k", "up":
-					var cmd tea.Cmd
-					m.PreviewModel.FilePreviewOffset--
-					m.PreviewModel.ViewPort, cmd = m.PreviewModel.ViewPort.Update(msg)
-					return m, cmd
-				case "j", "down":
-					var cmd tea.Cmd
-					m.PreviewModel.FilePreviewOffset++
-					m.PreviewModel.ViewPort, cmd = m.PreviewModel.ViewPort.Update(msg)
-					return m, cmd
-				case "esc":
-					m.PreviewModel.IsEnabled = false
-				case "q":
-					return m, tea.Quit
-				}
-			case false:
-				switch msg.String() {
-				case "right":
-					m.PreviewModel.IsEnabled = true
-					// m.state = previewView
-				case "k", "up":
-					if m.listExpandedIndex > 0 {
-						m.listExpandedIndex--
-					}
-				case "j", "down":
-					if m.listExpandedIndex < len(m.programs[m.listIndex].Files)-1 {
-						m.listExpandedIndex++
-					}
-				case "esc":
-					m.state = listView
-					m.programs[m.listIndex].Expanded = false
-				case "q":
-					return m, tea.Quit
-				}
-			}
-		}
+	switch m.state {
+	case listView:
+		return m.UpdateList(msg)
+	case expandedView:
+		return m.UpdateExpanded(msg)
+	case previewView:
+		return m.UpdatePreview(msg)
 	}
 	return m, nil
 }
 
 func (m model) View() string {
-	// title := lipgloss.NewStyle().
-	// 	Bold(true).
-	// 	Foreground(lipgloss.Color("205")).
-	// 	Render("Dotfile Sync Table — Rollout Groups")
-	// status := "↑/↓: Move, Enter/Space: Expand/Collapse, q: Quit"
-
-	// --- 1. Define the Styles (Gruvbox-ish) ---
 	orange := lipgloss.Color("#fabd2f")
 
-	// widthPerBox := (m.termWidth / 2) - 3
-	// heightPerBox := (m.termHeight - 2)
-
-	totalHeight := m.termHeight - 2
-	leftWidth := int(float64(m.termWidth) * 0.3)
-	rightWidth := m.termWidth - leftWidth - 2 // Remaining space
-
-	leftWidth = 100
-	rightWidth = 100
-	totalHeight = 30
+	totalHeight := m.TermHeight - 20
+	leftWidth := int(float64(m.TermWidth) * 0.3)
+	rightWidth := m.TermWidth - leftWidth - 10 // Remaining space
 
 	// Style for the left box (The List)
 	leftBoxStyle := lipgloss.NewStyle().
@@ -174,7 +105,7 @@ func (m model) View() string {
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(orange).
 		Width(rightWidth).
-		Height(totalHeight - 10).
+		Height(totalHeight).
 		Padding(3).
 		Margin(1)
 	// --- 2. Build the Left Content (Your existing logic) ---
@@ -192,42 +123,46 @@ func (m model) View() string {
 			arrow = "▶"
 		}
 
-		// Render the program line
-		if m.state != expandedView {
+		// Render the list
+		if m.state == listView {
 			if m.programs[m.listIndex].Name == m.programs[i].Name {
 				line := fmt.Sprintf("%s %s", arrow, prog.Name)
-				leftContent.WriteString(style.Foreground(lipgloss.Color("21")).Render(line) + "\n")
+				leftContent.WriteString(style.Foreground(lipgloss.Color("35")).Render(line) + "\n")
 			} else {
 				line := fmt.Sprintf("%s %s", arrow, prog.Name)
 				leftContent.WriteString(style.Render(line) + "\n")
 			}
 		}
 
-		// Render files if expanded
-		if m.state == expandedView {
+		// Renders list and file content
+		if m.state == expandedView || m.state == previewView {
 			if prog.Expanded {
-				for _, f := range prog.Files {
+				for _, f := range prog.Files[m.listExpandedIndex : m.listExpandedIndex+30] {
 					if f.Filename == prog.Files[m.listExpandedIndex].Filename {
 
 						selectedFile := prog.Files[m.listExpandedIndex].Path
 						content, err := os.ReadFile(selectedFile)
 						if err == nil {
-							wtf := strings.SplitAfter(string(content), "\n")
-							if len(wtf) <= 20 {
-								wtf = wtf[0:]
+							lines := strings.SplitAfter(string(content), "\n")
+
+							if len(lines[m.PreviewModel.Offset:]) < initialPreviewBuffer {
+								lines = lines[m.PreviewModel.Offset:]
 							} else {
-								wtf = wtf[m.PreviewModel.FilePreviewOffset : m.PreviewModel.FilePreviewOffset+10]
+								lines = lines[m.PreviewModel.Offset : m.PreviewModel.Offset+initialPreviewBuffer-1]
 							}
-							m.PreviewModel.FilePreview = strings.Join(wtf, "")
+
+							content := strings.Join(lines, "")
+
+							m.PreviewModel.Content = highlight(selectedFile, content)
 						} else {
-							m.PreviewModel.FilePreview = "Error reading file..."
+							m.PreviewModel.Content = "Error reading file..."
 						}
 
-						line := fmt.Sprintf("    %s  %s\n", f.Filename, f.Sync)
-						leftContent.WriteString(style.Foreground(lipgloss.Color("31")).Render(line) + "\n")
+						line := fmt.Sprintf("%s\t%s\n", f.Filename, f.Sync)
+						leftContent.WriteString(style.Foreground(lipgloss.Color("31")).Background(lipgloss.Color("14")).Render(line))
 					} else {
-						line := fmt.Sprintf("    %s  %s\n", f.Filename, f.Sync)
-						leftContent.WriteString(style.Render(line) + "\n")
+						line := fmt.Sprintf("%s\t%s\n", f.Filename, f.Sync)
+						leftContent.WriteString(style.Foreground(lipgloss.Color("3")).Render(line))
 					}
 				}
 			}
@@ -249,7 +184,7 @@ func (m model) View() string {
 		fmt.Sprintf("Total files: %d", len(selected.Files)),
 		"",
 		lipgloss.NewStyle().Foreground(lipgloss.Color("205")).Render("Preview:"),
-		m.PreviewModel.FilePreview,
+		m.PreviewModel.Content,
 	)
 
 	// --- 4. Join them together ---

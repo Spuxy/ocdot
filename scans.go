@@ -6,10 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/Spuxy/ocdot/file"
 )
 
 func ScanDotfiles() ([]Program, error) {
-	grouped := make(map[string][]File)
+	grouped := make(map[string][]file.File)
 	var programOrder []string // Track order of programs
 
 	dirs, err := os.ReadDir(GetDotfilesPath())
@@ -63,7 +65,7 @@ func ScanDotfiles() ([]Program, error) {
 				return nil
 			}
 
-			dotfileEntry := new(File)
+			dotfileEntry := new(file.File)
 			dotfileEntry.Program = programName
 			dotfileEntry.Path = path
 

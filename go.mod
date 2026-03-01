@@ -5,6 +5,8 @@ go 1.24.0
 toolchain go1.24.10
 
 require (
+	github.com/alecthomas/chroma v0.10.0
+	github.com/alecthomas/chroma/v2 v2.23.1
 	github.com/charmbracelet/bubbles v0.21.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.0
@@ -12,6 +14,7 @@ require (
 
 require (
 	github.com/atotto/clipboard v0.1.4 // indirect
+	github.com/dlclark/regexp2 v1.11.5 // indirect
 	github.com/sahilm/fuzzy v0.1.1 // indirect
 )
 

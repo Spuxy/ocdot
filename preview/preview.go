@@ -1,6 +1,9 @@
 package preview
 
-import "github.com/charmbracelet/bubbles/viewport"
+import (
+	"github.com/Spuxy/ocdot/file"
+	"github.com/charmbracelet/bubbles/viewport"
+)
 
 type Model struct {
 	IsEnabled bool
@@ -8,6 +11,7 @@ type Model struct {
 	Width     int
 	ViewPort  viewport.Model
 
-	FilePreview       string
-	FilePreviewOffset int
+	File    file.File
+	Content string
+	Offset  int
 }
