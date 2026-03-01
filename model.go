@@ -5,9 +5,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Spuxy/ocdot/preview"
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/table"
-	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -29,11 +29,7 @@ type model struct {
 	termWidth  int
 	termHeight int
 
-	filePreview       string
-	filePreviewOffset int
-
-	rightView          viewport.Model
-	isRightViewFocused bool
+	PreviewModel preview.Model
 
 	listView              list.Model
 	isLeftListViewFocused bool
@@ -52,27 +48,35 @@ func NewModel(programs []Program) model {
 		table.WithHeight(16),
 	)
 	tbl.SetStyles(table.DefaultStyles())
+
+	previewModel := preview.Model{}
+
 	return model{
-		programs:  programs,
-		state:     0,
-		listIndex: 0,
+		programs:     programs,
+		PreviewModel: previewModel,
+		state:        0,
+		listIndex:    0,
 	}
 }
 
 func (m model) Init() tea.Cmd { return nil }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// var cmds []tea.Cmd
-
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
+		switch m.state {
+		case previewView:
+			m.PreviewModel.Height = msg.Height
+			m.PreviewModel.Width = msg.Width
+		case listView:
+			m.termWidth = msg.Width
+			m.termHeight = msg.Height
+		}
+
 	case tea.KeyMsg:
 		switch m.state {
 		case listView:
 			switch msg.String() {
-			case "right":
 			case "q", "ctrl+c":
 				return m, tea.Quit
 			case "k", "up":
@@ -92,21 +96,43 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		case expandedView:
-			switch msg.String() {
-			case "left":
-			case "k", "up":
-				if m.listExpandedIndex > 0 {
-					m.listExpandedIndex--
+			switch m.PreviewModel.IsEnabled {
+			case true:
+				switch msg.String() {
+				case "k", "up":
+					var cmd tea.Cmd
+					m.PreviewModel.FilePreviewOffset--
+					m.PreviewModel.ViewPort, cmd = m.PreviewModel.ViewPort.Update(msg)
+					return m, cmd
+				case "j", "down":
+					var cmd tea.Cmd
+					m.PreviewModel.FilePreviewOffset++
+					m.PreviewModel.ViewPort, cmd = m.PreviewModel.ViewPort.Update(msg)
+					return m, cmd
+				case "esc":
+					m.PreviewModel.IsEnabled = false
+				case "q":
+					return m, tea.Quit
 				}
-			case "j", "down":
-				if m.listExpandedIndex < len(m.programs[m.listIndex].Files)-1 {
-					m.listExpandedIndex++
+			case false:
+				switch msg.String() {
+				case "right":
+					m.PreviewModel.IsEnabled = true
+					// m.state = previewView
+				case "k", "up":
+					if m.listExpandedIndex > 0 {
+						m.listExpandedIndex--
+					}
+				case "j", "down":
+					if m.listExpandedIndex < len(m.programs[m.listIndex].Files)-1 {
+						m.listExpandedIndex++
+					}
+				case "esc":
+					m.state = listView
+					m.programs[m.listIndex].Expanded = false
+				case "q":
+					return m, tea.Quit
 				}
-			case "esc":
-				m.state = listView
-				m.programs[m.listIndex].Expanded = false
-			case "q":
-				return m, tea.Quit
 			}
 		}
 	}
@@ -130,22 +156,27 @@ func (m model) View() string {
 	leftWidth := int(float64(m.termWidth) * 0.3)
 	rightWidth := m.termWidth - leftWidth - 2 // Remaining space
 
+	leftWidth = 100
+	rightWidth = 100
+	totalHeight = 30
+
 	// Style for the left box (The List)
 	leftBoxStyle := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(orange).
 		Width(leftWidth).
 		Height(totalHeight).
-		Padding(1)
+		Padding(3).
+		Margin(1)
 
 	// Style for the right box (The How-To)
 	rightBoxStyle := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(orange).
 		Width(rightWidth).
-		Height(totalHeight).
-		Padding(1)
-
+		Height(totalHeight - 10).
+		Padding(3).
+		Margin(1)
 	// --- 2. Build the Left Content (Your existing logic) ---
 	var leftContent strings.Builder
 
@@ -181,9 +212,15 @@ func (m model) View() string {
 						selectedFile := prog.Files[m.listExpandedIndex].Path
 						content, err := os.ReadFile(selectedFile)
 						if err == nil {
-							m.filePreview = string(content)
+							wtf := strings.SplitAfter(string(content), "\n")
+							if len(wtf) <= 20 {
+								wtf = wtf[0:]
+							} else {
+								wtf = wtf[m.PreviewModel.FilePreviewOffset : m.PreviewModel.FilePreviewOffset+10]
+							}
+							m.PreviewModel.FilePreview = strings.Join(wtf, "")
 						} else {
-							m.filePreview = "Error reading file..."
+							m.PreviewModel.FilePreview = "Error reading file..."
 						}
 
 						line := fmt.Sprintf("    %s  %s\n", f.Filename, f.Sync)
@@ -212,7 +249,7 @@ func (m model) View() string {
 		fmt.Sprintf("Total files: %d", len(selected.Files)),
 		"",
 		lipgloss.NewStyle().Foreground(lipgloss.Color("205")).Render("Preview:"),
-		m.filePreview,
+		m.PreviewModel.FilePreview,
 	)
 
 	// --- 4. Join them together ---

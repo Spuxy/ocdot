@@ -91,9 +91,7 @@ func ScanDotfiles() ([]Program, error) {
 
 			if VerboseOutput {
 				fmt.Printf("File %v really exists in system\n", realFile.Name())
-				fmt.Printf("Name: %v, Is File?: %v, Mode: %v\n", realFile.Name(), !realFile.IsDir())
-				fmt.Println("Trimed: ", trimedShit)
-				fmt.Println("=============================")
+				fmt.Printf("Name: %v, Is File?: %v, Mode: %v\n", realFile.Name(), !realFile.IsDir(), realFile.Mode())
 				fmt.Printf("File: %v \t Sync:🟩 \n", realFile.Name())
 			}
 

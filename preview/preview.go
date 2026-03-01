@@ -1,0 +1,13 @@
+package preview
+
+import "github.com/charmbracelet/bubbles/viewport"
+
+type Model struct {
+	IsEnabled bool
+	Height    int
+	Width     int
+	ViewPort  viewport.Model
+
+	FilePreview       string
+	FilePreviewOffset int
+}

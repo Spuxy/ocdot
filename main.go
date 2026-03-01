@@ -28,7 +28,7 @@ func main() {
 		os.Exit(ErrScanFailed)
 	}
 	m := NewModel(programs)
-	if _, err := tea.NewProgram(m).Run(); err != nil {
+	if _, err := tea.NewProgram(m, tea.WithAltScreen()).Run(); err != nil {
 		fmt.Println("Error:", err)
 		os.Exit(1)
 	}
