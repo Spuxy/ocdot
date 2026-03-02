@@ -20,6 +20,7 @@ const (
 
 const (
 	initialPreviewBuffer int = 30
+	initialListBuffer    int = 50
 )
 
 type model struct {
@@ -110,6 +111,11 @@ func (m model) View() string {
 		Margin(1)
 	// --- 2. Build the Left Content (Your existing logic) ---
 	var leftContent strings.Builder
+	columns := []table.Column{
+		{Title: "Filename", Width: 15},
+		{Title: "Sync", Width: 10},
+	}
+	var rows []table.Row
 
 	for i := range m.programs {
 		var arrow string
@@ -137,7 +143,7 @@ func (m model) View() string {
 		// Renders list and file content
 		if m.state == expandedView || m.state == previewView {
 			if prog.Expanded {
-				for _, f := range prog.Files[m.listExpandedIndex : m.listExpandedIndex+30] {
+				for _, f := range prog.Files[m.listExpandedIndex : m.listExpandedIndex+initialListBuffer] {
 					if f.Filename == prog.Files[m.listExpandedIndex].Filename {
 
 						selectedFile := prog.Files[m.listExpandedIndex].Path
@@ -158,15 +164,39 @@ func (m model) View() string {
 							m.PreviewModel.Content = "Error reading file..."
 						}
 
-						line := fmt.Sprintf("%s\t%s\n", f.Filename, f.Sync)
-						leftContent.WriteString(style.Foreground(lipgloss.Color("31")).Background(lipgloss.Color("14")).Render(line))
+						// line := fmt.Sprintf("%s\t%s\n", f.Filename, f.Sync)
+						// leftContent.WriteString(style.Foreground(lipgloss.Color("31")).Background(lipgloss.Color("14")).Render(line))
+						rows = append(rows, table.Row{f.Filename, f.Sync})
 					} else {
-						line := fmt.Sprintf("%s\t%s\n", f.Filename, f.Sync)
-						leftContent.WriteString(style.Foreground(lipgloss.Color("3")).Render(line))
+						// line := fmt.Sprintf("%s\t%s\n", f.Filename, f.Sync)
+						// leftContent.WriteString(style.Foreground(lipgloss.Color("3")).Render(line))
+						rows = append(rows, table.Row{f.Filename, f.Sync})
 					}
 				}
 			}
 		}
+	}
+
+	if m.state == expandedView || m.state == previewView {
+		t := table.New(
+			table.WithColumns(columns),
+			table.WithRows(rows),
+			table.WithFocused(true),
+			table.WithHeight(initialListBuffer),
+			table.WithWidth(42),
+		)
+		s := table.DefaultStyles()
+		s.Header = s.Header.
+			BorderStyle(lipgloss.NormalBorder()).
+			BorderForeground(lipgloss.Color("240")).
+			BorderBottom(true).
+			Bold(false)
+		s.Selected = s.Selected.
+			Foreground(lipgloss.Color("229")).
+			Background(lipgloss.Color("57")).
+			Bold(false)
+		t.SetStyles(s)
+		leftContent.WriteString(t.View())
 	}
 
 	// --- 3. Build the Right Content (The Dynamic Info) ---
